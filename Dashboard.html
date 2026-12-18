@@ -1,0 +1,1370 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard Analisis Project AL</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0/dist/chartjs-plugin-datalabels.min.js"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background: linear-gradient(135deg, #050a08 0%, #0b1410 45%, #07100c 100%);
+      color: #f3f4f6;
+      min-height: 100vh;
+    }
+    .glass-card {
+      background: rgba(15, 23, 20, 0.85);
+      border: 1px solid rgba(16, 185, 129, 0.18);
+      backdrop-filter: blur(12px);
+    }
+    .nav-btn.active {
+      background: linear-gradient(90deg, rgba(16, 185, 129, 0.25), rgba(245, 158, 11, 0.12));
+      border: 1px solid rgba(16, 185, 129, 0.6);
+      color: #34d399;
+    }
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #0a120f; }
+    ::-webkit-scrollbar-thumb { background: #1f352d; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #10b981; }
+  </style>
+</head>
+<body class="antialiased">
+  <div class="max-w-[1440px] mx-auto px-4 sm:px-6 py-5 space-y-5">
+    <!-- Header -->
+    <header class="glass-card rounded-2xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+      <div>
+        <div class="flex items-center gap-2.5">
+          <span class="w-3 h-3 rounded-full bg-emerald-400 shadow-[0_0_12px_#10b981]"></span>
+          <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight text-white">
+            Dashboard Analisis <span class="text-emerald-400">Project AL</span>
+          </h1>
+        </div>
+        <p class="text-xs sm:text-sm text-gray-400 mt-1" id="dataSourceStatus">
+          Mode Data Ringkas (Pre-populated 131.204 baris). Upload file <strong class="text-emerald-300">Raw YTD 2026.xlsx</strong> untuk analisis dinamis per toko/produk/customer.
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center gap-3">
+        <label class="cursor-pointer inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold transition shadow-lg shadow-emerald-900/40">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+          Upload Raw YTD 2026.xlsx
+          <input type="file" id="excelUpload" accept=".xlsx,.xls,.csv" class="hidden" />
+        </label>
+        <div id="clockPanel" class="px-3.5 py-2 rounded-xl bg-black/40 border border-emerald-500/20 text-right">
+          <div id="liveTime" class="text-sm font-bold text-amber-400">--:--:-- WIB</div>
+          <div id="liveDate" class="text-[11px] text-gray-400">--</div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Navigation Tabs -->
+    <nav class="flex flex-wrap gap-2">
+      <button onclick="switchTab('overview')" id="tab-overview" class="nav-btn active px-4 py-2 rounded-xl text-sm font-semibold text-gray-300 border border-white/10 hover:border-emerald-500/40 transition">
+        1. Overview &amp; Grafik
+      </button>
+      <button onclick="switchTab('catalog')" id="tab-catalog" class="nav-btn px-4 py-2 rounded-xl text-sm font-semibold text-gray-300 border border-white/10 hover:border-emerald-500/40 transition">
+        2. Brand, Produk &amp; Kode Customer
+      </button>
+      <button onclick="switchTab('avg36')" id="tab-avg36" class="nav-btn px-4 py-2 rounded-xl text-sm font-semibold text-gray-300 border border-white/10 hover:border-emerald-500/40 transition">
+        3. Rata-Rata Omset 3 &amp; 6 Bln
+      </button>
+      <button onclick="switchTab('everbuy')" id="tab-everbuy" class="nav-btn px-4 py-2 rounded-xl text-sm font-semibold text-gray-300 border border-white/10 hover:border-emerald-500/40 transition">
+        4. Ever Buy per 3 Bulan
+      </button>
+      <button onclick="switchTab('inactive')" id="tab-inactive" class="nav-btn px-4 py-2 rounded-xl text-sm font-semibold text-gray-300 border border-white/10 hover:border-emerald-500/40 transition">
+        5. Toko Tidak Aktif (3 &amp; 6 Bln)
+      </button>
+      <button onclick="switchTab('undistributed')" id="tab-undistributed" class="nav-btn px-4 py-2 rounded-xl text-sm font-semibold text-gray-300 border border-white/10 hover:border-emerald-500/40 transition">
+        6. Brand &amp; Produk Belum Terdistribusi
+      </button>
+    </nav>
+
+    <!-- Loading Overlay -->
+    <div id="loadingBar" class="hidden glass-card rounded-xl p-4 flex items-center gap-3 border border-amber-500/40">
+      <div class="w-5 h-5 border-2 border-emerald-400 border-t-transparent rounded-full animate-spin"></div>
+      <span id="loadingText" class="text-sm text-amber-300 font-medium">Memproses file Excel... mohon tunggu.</span>
+    </div>
+
+    <!-- TAB 1: OVERVIEW -->
+    <section id="view-overview" class="space-y-5">
+      <!-- Filter Channel & District Overview -->
+      <div class="glass-card rounded-2xl p-4 flex flex-wrap gap-3 items-end">
+        <div>
+          <label class="block text-[11px] text-gray-400 mb-1">Channel</label>
+          <select id="ovChannel" onchange="applyOverviewFilter()" class="bg-black/60 border border-white/15 rounded-lg px-3 py-1.5 text-sm text-white">
+            <option value="ALL">Semua Channel</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-[11px] text-gray-400 mb-1">SubChannel</label>
+          <select id="ovSubchannel" onchange="applyOverviewFilter()" class="bg-black/60 border border-white/15 rounded-lg px-3 py-1.5 text-sm text-white">
+            <option value="ALL">Semua SubChannel</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-[11px] text-gray-400 mb-1">District</label>
+          <select id="ovDistrict" onchange="applyOverviewFilter()" class="bg-black/60 border border-white/15 rounded-lg px-3 py-1.5 text-sm text-white">
+            <option value="ALL">Semua District</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-[11px] text-gray-400 mb-1">Kabupaten</label>
+          <select id="ovKabupaten" onchange="updateAreaFilters('ov'); applyOverviewFilter();" class="bg-black/60 border border-white/15 rounded-lg px-3 py-1.5 text-sm text-white">
+            <option value="ALL">Semua Kabupaten</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-[11px] text-gray-400 mb-1">Kecamatan</label>
+          <select id="ovKecamatan" onchange="updateAreaFilters('ov', true); applyOverviewFilter();" class="bg-black/60 border border-white/15 rounded-lg px-3 py-1.5 text-sm text-white">
+            <option value="ALL">Semua Kecamatan</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-[11px] text-gray-400 mb-1">Kelurahan</label>
+          <select id="ovKelurahan" onchange="applyOverviewFilter()" class="bg-black/60 border border-white/15 rounded-lg px-3 py-1.5 text-sm text-white">
+            <option value="ALL">Semua Kelurahan</option>
+          </select>
+        </div>
+        <div class="ml-auto flex flex-col items-end justify-center">
+          <div id="ovStoreCountBadge" class="px-3 py-1 rounded-lg bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-xs font-bold">
+            Jumlah Toko: 8.425 Outlet
+          </div>
+          <div class="text-[11px] text-gray-400 mt-1" id="ovFilterHint">
+            Menampilkan data seluruh channel &amp; wilayah.
+          </div>
+        </div>
+      </div>
+
+      <!-- KPI Cards -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="glass-card rounded-2xl p-4">
+          <div class="text-xs text-gray-400 uppercase tracking-wider">Total Value Netto</div>
+          <div id="kpi-netto" class="text-xl sm:text-2xl font-extrabold text-emerald-400 mt-1">Rp 45,80 M</div>
+          <div class="text-xs text-gray-500 mt-1">Bruto: <span id="kpi-bruto">Rp 47,53 M</span></div>
+        </div>
+        <div class="glass-card rounded-2xl p-4">
+          <div class="text-xs text-gray-400 uppercase tracking-wider">Total Qty (Carton)</div>
+          <div id="kpi-crt" class="text-xl sm:text-2xl font-extrabold text-amber-400 mt-1">179.679 Crt</div>
+          <div class="text-xs text-gray-500 mt-1">Food &amp; Non-Food</div>
+        </div>
+        <div class="glass-card rounded-2xl p-4">
+          <div class="text-xs text-gray-400 uppercase tracking-wider">Active Outlet (AO)</div>
+          <div id="kpi-ao" class="text-xl sm:text-2xl font-extrabold text-white mt-1">8.425</div>
+          <div class="text-xs text-gray-500 mt-1">Total Invoice: <span id="kpi-inv">55.221</span></div>
+        </div>
+        <div class="glass-card rounded-2xl p-4">
+          <div class="text-xs text-gray-400 uppercase tracking-wider">Salesman Aktif</div>
+          <div id="kpi-salesman" class="text-xl sm:text-2xl font-extrabold text-emerald-300 mt-1">64</div>
+          <div class="text-xs text-gray-500 mt-1">Baris Data: <span id="kpi-rows">131.204</span></div>
+        </div>
+      </div>
+
+      <!-- Charts Row 1 -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div class="glass-card rounded-2xl p-4 lg:col-span-2">
+          <h2 class="text-sm font-bold text-gray-200 mb-3">Tren Omset Netto Bulanan (YTD 2026)</h2>
+          <div class="h-64"><canvas id="chartMonthly"></canvas></div>
+        </div>
+        <div class="glass-card rounded-2xl p-4">
+          <h2 class="text-sm font-bold text-gray-200 mb-3">Kontribusi District</h2>
+          <div class="h-64"><canvas id="chartDistrict"></canvas></div>
+        </div>
+      </div>
+
+      <!-- Charts Row 2 -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div class="glass-card rounded-2xl p-4">
+          <h2 class="text-sm font-bold text-gray-200 mb-3">Performa Brand (Brand4) — Value Netto</h2>
+          <div class="h-64"><canvas id="chartBrand"></canvas></div>
+        </div>
+        <div class="glass-card rounded-2xl p-4">
+          <h2 class="text-sm font-bold text-gray-200 mb-3">Breakdown Channel</h2>
+          <div class="h-64"><canvas id="chartChannel"></canvas></div>
+        </div>
+        <div class="glass-card rounded-2xl p-4">
+          <h2 class="text-sm font-bold text-gray-200 mb-3">Breakdown SubChannel</h2>
+          <div class="h-64"><canvas id="chartSubchannel"></canvas></div>
+        </div>
+      </div>
+
+      <!-- Top 10 Tables -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="glass-card rounded-2xl p-4 overflow-hidden">
+          <h2 class="text-sm font-bold text-emerald-400 mb-3">Top 10 Salesman (Value Netto)</h2>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+              <thead class="text-gray-400 border-b border-white/10">
+                <tr>
+                  <th class="py-2 pr-2">#</th>
+                  <th class="py-2 pr-2">Salesman</th>
+                  <th class="py-2 pr-2">District</th>
+                  <th class="py-2 text-right">AO</th>
+                  <th class="py-2 pl-2 text-right">Value Netto</th>
+                </tr>
+              </thead>
+              <tbody id="tblTopSalesman" class="divide-y divide-white/5"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="glass-card rounded-2xl p-4 overflow-hidden">
+          <h2 class="text-sm font-bold text-amber-400 mb-3">Top 10 Outlet (Value Netto)</h2>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+              <thead class="text-gray-400 border-b border-white/10">
+                <tr>
+                  <th class="py-2 pr-2">#</th>
+                  <th class="py-2 pr-2">Nama Outlet</th>
+                  <th class="py-2 pr-2">Sales ID</th>
+                  <th class="py-2 pr-2">District</th>
+                  <th class="py-2 pl-2 text-right">Value Netto</th>
+                </tr>
+              </thead>
+              <tbody id="tblTopOutlet" class="divide-y divide-white/5"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: BRAND, PRODUK & KODE CUSTOMER -->
+    <section id="view-catalog" class="hidden space-y-4">
+      <div class="glass-card rounded-2xl p-4 flex flex-wrap gap-3 items-end">
+        <div>
+          <label class="block text-[11px] text-gray-400 mb-1">Channel</label>
+          <select id="catChannel" onchange="renderCatalog()" class="bg-black/60 border border-white/15 rounded-lg px-3 py-1.5 text-sm text-white">
+            <option value="ALL">Semua Channel</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-[11px] text-gray-400 mb-1">SubChannel</label>
+          <select id="catSubchannel" onchange="renderCatalog()" class="bg-black/60 border border-white/15 rounded-lg px-3 py-1.5 text-sm text-white">
+            <option value="ALL">Semua SubChannel</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-[11px] text-gray-400 mb-1">District</label>
+          <select id="catDistrict" onchange="renderCatalog()" class="bg-black/60 border border-white/15 rounded-lg px-3 py-1.5 text-sm text-white">
+            <option value="ALL">Semua District</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-[11px] text-gray-400 mb-1">Brand (brand4)</label>
+          <select id="catBrand" onchange="renderCatalog()" class="bg-black/60 border border-white/15 rounded-lg px-3 py-1.5 text-sm text-white">
+            <option value="ALL">Semua Brand</option>
+          </select>
+        </div>
+        <div class="flex-1 min-w-[200px]">
+          <label class="block text-[11px] text-gray-400 mb-1">Cari Kode Customer / Nama Toko / Produk</label>
+          <input id="catSearch" oninput="renderCatalog()" type="text" placeholder="Ketik cust_id, nama toko, atau produk..." class="w-full bg-black/60 border border-white/15 rounded-lg px-3 py-1.5 text-sm text-white" />
+        </div>
+        <button onclick="exportCatalogXLSX()" class="px-3.5 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold">Export XLSX</button>
+      </div>
+
+      <div class="glass-card rounded-2xl p-4 overflow-hidden">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-sm font-bold text-white">Daftar Brand, Nama Produk &amp; Kode Customer</h2>
+          <span id="catCount" class="text-xs text-emerald-400 font-semibold">0 baris</span>
+        </div>
+        <div class="overflow-x-auto max-h-[520px]">
+          <table class="w-full text-left text-xs">
+            <thead class="text-gray-400 border-b border-white/10 sticky top-0 bg-[#0f1714]">
+              <tr>
+                <th class="py-2 pr-2">Kode Cust</th>
+                <th class="py-2 pr-2">Nama Customer</th>
+                <th class="py-2 pr-2">Sales ID</th>
+                <th class="py-2 pr-2">Channel</th>
+                <th class="py-2 pr-2">District</th>
+                <th class="py-2 pr-2">Brand</th>
+                <th class="py-2 pr-2">Nama Produk</th>
+                <th class="py-2 text-right">Qty (Crt)</th>
+                <th class="py-2 pl-2 text-right">Value Netto</th>
+              </tr>
+            </thead>
+            <tbody id="tblCatalog" class="divide-y divide-white/5"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: RATA-RATA OMSET 3 & 6 BULAN -->
+    <section id="view-avg36" class="hidden space-y-4">
+      <div class="glass-card rounded-2xl p-4 flex flex-wrap gap-3 items-end">
+        <div>
+          <label class="block text-[11px] text-gray-400 mb-1">Bulan Acuan</label>
+          <select id="avgMonth" onchange="renderAvg36()" class="bg-black/60 border border-white/15 rounded-lg px-3 py-1.5 text-sm text-white"></select>
+        </div>
+        <div>
+          <label class="block text-[11px] text-gray-400 mb-1">Channel</label>
+          <select id="avgChannel" onchange="renderAvg36()" class="bg-black/60 border border-white/15 rounded-lg px-3 py-1.5 text-sm text-white">
+            <option value="ALL">Semua Channel</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-[11px] text-gray-400 mb-1">SubChannel</label>
+          <select id="avgSubchannel" onchange="renderAvg36()" class="bg-black/60 border border-white/15 rounded-lg px-3 py-1.5 text-sm text-white">
+            <option value="ALL">Semua SubChannel</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-[11px] text-gray-400 mb-1">District</label>
+          <select id="avgDistrict" onchange="renderAvg36()" class="bg-black/60 border border-white/15 rounded-lg px-3 py-1.5 text-sm text-white">
+            <option value="ALL">Semua District</option>
+          </select>
+        </div>
+        <div class="flex-1 min-w-[200px]">
+          <label class="block text-[11px] text-gray-400 mb-1">Cari Toko</label>
+          <input id="avgSearch" oninput="renderAvg36()" type="text" placeholder="Cari nama toko / kode customer..." class="w-full bg-black/60 border border-white/15 rounded-lg px-3 py-1.5 text-sm text-white" />
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="glass-card rounded-2xl p-4">
+          <div class="text-xs text-gray-400">Total Rata-Rata Omset 3 Bulan Terakhir</div>
+          <div id="kpi-avg3" class="text-2xl font-extrabold text-emerald-400 mt-1">Rp 0</div>
+        </div>
+        <div class="glass-card rounded-2xl p-4">
+          <div class="text-xs text-gray-400">Total Rata-Rata Omset 6 Bulan Terakhir</div>
+          <div id="kpi-avg6" class="text-2xl font-extrabold text-amber-400 mt-1">Rp 0</div>
+        </div>
+      </div>
+
+      <div class="glass-card rounded-2xl p-4">
+        <h2 class="text-sm font-bold text-gray-200 mb-3">Perbandingan Rata-Rata 3 Bln vs 6 Bln per District</h2>
+        <div class="h-60"><canvas id="chartAvg36"></canvas></div>
+      </div>
+
+      <div class="glass-card rounded-2xl p-4 overflow-hidden">
+        <div class="overflow-x-auto max-h-[420px]">
+          <table class="w-full text-left text-xs">
+            <thead class="text-gray-400 border-b border-white/10 sticky top-0 bg-[#0f1714]">
+              <tr>
+                <th class="py-2 pr-2">Kode Cust</th>
+                <th class="py-2 pr-2">Nama Toko</th>
+                <th class="py-2 pr-2">Sales ID</th>
+                <th class="py-2 pr-2">Channel</th>
+                <th class="py-2 pr-2">District</th>
+                <th class="py-2 text-right">Avg 3 Bulan</th>
+                <th class="py-2 text-right">Avg 6 Bulan</th>
+                <th class="py-2 pl-2 text-right">Tren</th>
+              </tr>
+            </thead>
+            <tbody id="tblAvg36" class="divide-y divide-white/5"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: EVER BUY PER 3 BULAN -->
+    <section id="view-everbuy" class="hidden space-y-4">
+      <div class="glass-card rounded-2xl p-4 flex flex-wrap gap-3 items-end">
+        <div>
+          <label class="block text-[11px] text-gray-400 mb-1">Channel</label>
+          <select id="ebChannel" onchange="renderEverBuy()" class="bg-black/60 border border-white/15 rounded-lg px-3 py-1.5 text-sm text-white">
+            <option value="ALL">Semua Channel</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-[11px] text-gray-400 mb-1">SubChannel</label>
+          <select id="ebSubchannel" onchange="renderEverBuy()" class="bg-black/60 border border-white/15 rounded-lg px-3 py-1.5 text-sm text-white">
+            <option value="ALL">Semua SubChannel</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-[11px] text-gray-400 mb-1">District</label>
+          <select id="ebDistrict" onchange="renderEverBuy()" class="bg-black/60 border border-white/15 rounded-lg px-3 py-1.5 text-sm text-white">
+            <option value="ALL">Semua District</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-[11px] text-gray-400 mb-1">Brand</label>
+          <select id="ebBrand" onchange="renderEverBuy()" class="bg-black/60 border border-white/15 rounded-lg px-3 py-1.5 text-sm text-white">
+            <option value="ALL">Semua Brand</option>
+          </select>
+        </div>
+        <div class="flex-1 min-w-[200px]">
+          <label class="block text-[11px] text-gray-400 mb-1">Cari Toko</label>
+          <input id="ebSearch" oninput="renderEverBuy()" type="text" placeholder="Cari cust_id / nama toko..." class="w-full bg-black/60 border border-white/15 rounded-lg px-3 py-1.5 text-sm text-white" />
+        </div>
+        <button onclick="exportEverBuyXLSX()" class="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold">Export XLSX</button>
+      </div>
+
+      <div class="glass-card rounded-2xl p-4 overflow-hidden">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-sm font-bold text-white">Matriks Ever Buy per Kuartal (Q1 – Q4 2026)</h2>
+          <span id="ebCount" class="text-xs text-emerald-400 font-semibold">0 toko</span>
+        </div>
+        <div class="overflow-x-auto max-h-[500px]">
+          <table class="w-full text-left text-xs">
+            <thead class="text-gray-400 border-b border-white/10 sticky top-0 bg-[#0f1714]">
+              <tr>
+                <th class="py-2 pr-2">Kode Cust</th>
+                <th class="py-2 pr-2">Nama Toko</th>
+                <th class="py-2 pr-2">Sales ID</th>
+                <th class="py-2 pr-2">Channel</th>
+                <th class="py-2 pr-2">District</th>
+                <th class="py-2 text-center">Q1</th>
+                <th class="py-2 text-center">Q2</th>
+                <th class="py-2 text-center">Q3</th>
+                <th class="py-2 text-center">Q4</th>
+                <th class="py-2 pl-2 text-right">Total YTD</th>
+              </tr>
+            </thead>
+            <tbody id="tblEverBuy" class="divide-y divide-white/5"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 5: TOKO TIDAK AKTIF (3 & 6 BULAN) -->
+    <section id="view-inactive" class="hidden space-y-4">
+      <div class="glass-card rounded-2xl p-4 flex flex-wrap gap-3 items-end">
+        <div>
+          <label class="block text-[11px] text-gray-400 mb-1">Kriteria Dorman</label>
+          <select id="inaPeriod" onchange="renderInactive()" class="bg-black/60 border border-white/15 rounded-lg px-3 py-1.5 text-sm text-white">
+            <option value="3">Tidak Transaksi ≥ 3 Bulan</option>
+            <option value="6">Tidak Transaksi ≥ 6 Bulan</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-[11px] text-gray-400 mb-1">Channel</label>
+          <select id="inaChannel" onchange="renderInactive()" class="bg-black/60 border border-white/15 rounded-lg px-3 py-1.5 text-sm text-white">
+            <option value="ALL">Semua Channel</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-[11px] text-gray-400 mb-1">SubChannel</label>
+          <select id="inaSubchannel" onchange="renderInactive()" class="bg-black/60 border border-white/15 rounded-lg px-3 py-1.5 text-sm text-white">
+            <option value="ALL">Semua SubChannel</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-[11px] text-gray-400 mb-1">District</label>
+          <select id="inaDistrict" onchange="renderInactive()" class="bg-black/60 border border-white/15 rounded-lg px-3 py-1.5 text-sm text-white">
+            <option value="ALL">Semua District</option>
+          </select>
+        </div>
+        <div class="flex-1 min-w-[200px]">
+          <label class="block text-[11px] text-gray-400 mb-1">Cari Toko</label>
+          <input id="inaSearch" oninput="renderInactive()" type="text" placeholder="Cari kode / nama toko..." class="w-full bg-black/60 border border-white/15 rounded-lg px-3 py-1.5 text-sm text-white" />
+        </div>
+        <button onclick="exportInactiveXLSX()" class="px-3.5 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold">Export XLSX</button>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="glass-card rounded-2xl p-4">
+          <div class="text-xs text-gray-400">Jumlah Toko Tidak Aktif</div>
+          <div id="kpi-ina-count" class="text-2xl font-extrabold text-amber-400 mt-1">0 Toko</div>
+        </div>
+        <div class="glass-card rounded-2xl p-4">
+          <div class="text-xs text-gray-400">Historis Omset Toko Tersebut (YTD)</div>
+          <div id="kpi-ina-val" class="text-2xl font-extrabold text-white mt-1">Rp 0</div>
+        </div>
+      </div>
+
+      <div class="glass-card rounded-2xl p-4 overflow-hidden">
+        <div class="overflow-x-auto max-h-[480px]">
+          <table class="w-full text-left text-xs">
+            <thead class="text-gray-400 border-b border-white/10 sticky top-0 bg-[#0f1714]">
+              <tr>
+                <th class="py-2 pr-2">Kode Cust</th>
+                <th class="py-2 pr-2">Nama Toko</th>
+                <th class="py-2 pr-2">Sales ID</th>
+                <th class="py-2 pr-2">District</th>
+                <th class="py-2 pr-2">Channel</th>
+                <th class="py-2 text-center">Transaksi Terakhir</th>
+                <th class="py-2 text-center">Lama Dorman</th>
+                <th class="py-2 pl-2 text-right">Omset Terakhir YTD</th>
+              </tr>
+            </thead>
+            <tbody id="tblInactive" class="divide-y divide-white/5"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 6: BRAND & PRODUK BELUM TERDISTRIBUSI DI OUTLET -->
+    <section id="view-undistributed" class="hidden space-y-4">
+      <div class="glass-card rounded-2xl p-4 flex flex-wrap gap-3 items-end">
+        <div>
+          <label class="block text-[11px] text-gray-400 mb-1">Channel</label>
+          <select id="udChannel" onchange="renderUndistributed()" class="bg-black/60 border border-white/15 rounded-lg px-3 py-1.5 text-sm text-white">
+            <option value="ALL">Semua Channel</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-[11px] text-gray-400 mb-1">SubChannel</label>
+          <select id="udSubchannel" onchange="renderUndistributed()" class="bg-black/60 border border-white/15 rounded-lg px-3 py-1.5 text-sm text-white">
+            <option value="ALL">Semua SubChannel</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-[11px] text-gray-400 mb-1">District</label>
+          <select id="udDistrict" onchange="renderUndistributed()" class="bg-black/60 border border-white/15 rounded-lg px-3 py-1.5 text-sm text-white">
+            <option value="ALL">Semua District</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-[11px] text-gray-400 mb-1">Mode Cek</label>
+          <select id="udMode" onchange="updateUdProductOptions(); renderUndistributed();" class="bg-black/60 border border-white/15 rounded-lg px-3 py-1.5 text-sm text-white">
+            <option value="brand">Per Brand (brand4)</option>
+            <option value="product">Per Produk (product_desc)</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-[11px] text-gray-400 mb-1">Pilih Brand</label>
+          <select id="udBrand" onchange="updateUdProductOptions(); renderUndistributed();" class="bg-black/60 border border-white/15 rounded-lg px-3 py-1.5 text-sm text-white">
+            <option value="ALL">Semua Brand</option>
+          </select>
+        </div>
+        <div id="udProductWrap" class="hidden min-w-[200px]">
+          <label class="block text-[11px] text-gray-400 mb-1">Pilih Produk</label>
+          <select id="udProduct" onchange="renderUndistributed()" class="w-full bg-black/60 border border-white/15 rounded-lg px-3 py-1.5 text-sm text-white"></select>
+        </div>
+        <div class="flex-1 min-w-[180px]">
+          <label class="block text-[11px] text-gray-400 mb-1">Cari Kode / Nama Outlet</label>
+          <input id="udSearch" oninput="renderUndistributed()" type="text" placeholder="Cari cust_id / nama outlet..." class="w-full bg-black/60 border border-white/15 rounded-lg px-3 py-1.5 text-sm text-white" />
+        </div>
+        <button onclick="exportUndistributedXLSX()" class="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold">Export XLSX</button>
+      </div>
+
+      <!-- KPI Cards Gap Distribusi -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div class="glass-card rounded-2xl p-4">
+          <div class="text-xs text-gray-400">Total Outlet (Sesuai Filter)</div>
+          <div id="kpi-ud-total" class="text-2xl font-extrabold text-white mt-1">0 Outlet</div>
+        </div>
+        <div class="glass-card rounded-2xl p-4">
+          <div class="text-xs text-gray-400">Outlet Memiliki Gap (Belum Terdistribusi)</div>
+          <div id="kpi-ud-gap" class="text-2xl font-extrabold text-rose-400 mt-1">0 Outlet</div>
+        </div>
+        <div class="glass-card rounded-2xl p-4">
+          <div class="text-xs text-gray-400">Total Item Belum Masuk</div>
+          <div id="kpi-ud-items" class="text-2xl font-extrabold text-amber-400 mt-1">0 Item</div>
+        </div>
+      </div>
+
+      <div class="glass-card rounded-2xl p-4 overflow-hidden">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-sm font-bold text-white">Daftar Outlet &amp; Brand / Produk yang Belum Terdistribusi</h2>
+          <span id="udCount" class="text-xs text-emerald-400 font-semibold">0 outlet</span>
+        </div>
+        <div class="overflow-x-auto max-h-[500px]">
+          <table class="w-full text-left text-xs">
+            <thead class="text-gray-400 border-b border-white/10 sticky top-0 bg-[#0f1714]">
+              <tr>
+                <th class="py-2 pr-2">Kode Cust</th>
+                <th class="py-2 pr-2">Nama Outlet</th>
+                <th class="py-2 pr-2">Sales ID</th>
+                <th class="py-2 pr-2">Channel</th>
+                <th class="py-2 pr-2">District</th>
+                <th class="py-2 pr-2 text-center">Jml Belum Masuk</th>
+                <th class="py-2 pr-2">Daftar Brand / Produk Belum Terdistribusi</th>
+                <th class="py-2 pl-2 text-right">Omset YTD Outlet</th>
+              </tr>
+            </thead>
+            <tbody id="tblUndistributed" class="divide-y divide-white/5"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const BASE_SUMMARY = {
+      totalRows: 131204,
+      totalBruto: 47534255411.36,
+      totalNetto: 45804743830.94,
+      totalCrt: 179678.85,
+      totalAO: 8425,
+      totalInv: 55221,
+      totalSalesman: 64,
+      months: ['2026-01','2026-02','2026-03','2026-04','2026-05','2026-06','2026-07','2026-08','2026-09','2026-10','2026-11'],
+      monthlyNetto: [4764842163, 2473996475, 3422355063, 3849246732, 5077894492, 3386480678, 4340328733, 4661246417, 5316923150, 4585121774, 3926308154],
+      districts: {
+        'JAMBI': 31140107245,
+        'MUARA BUNGO': 7304589697,
+        'SAROLANGUN': 5192361213,
+        'KERINCI': 2167685675
+      },
+      brands: {
+        'ASCK': 17530683206,
+        'ADEM SARI': 17063751118,
+        'KISPRAY': 7373582464,
+        'SOFFELL': 1680645467,
+        'VEGETA': 878623309,
+        'PLOSSA': 489008729,
+        'AMUNIZER RTD': 420978307,
+        'ANTIS': 198423088,
+        'FORCE MAGIC': 123260011,
+        'SCRUBBER': 41708738,
+        'PLOSSA MINI': 4079396
+      },
+      channels: {
+        'General Trade (GT)': 31736016920,
+        'Modern Trade (MT)': 12916164903,
+        'Farma': 1152562008
+      },
+      subchannels: {
+        'RETAIL': 19500000000,
+        'GROSIR': 10200000000,
+        'MINIMARKET': 8900000000,
+        'SUPERMARKET': 4016164903,
+        'SEMI GROSIR': 2036016920,
+        'APOTEK / FARMA': 1152562008
+      },
+      topSalesmen: [
+        {name:'SPV BUDI WIJAYA', dist:'JAMBI', ao:4, val:6702522149},
+        {name:'TEAM NONFOOD MT 2', dist:'JAMBI', ao:182, val:6020071563},
+        {name:'SPV FIRDAUS', dist:'JAMBI', ao:7, val:4746403978},
+        {name:'CAHYADI', dist:'JAMBI', ao:555, val:4027787802},
+        {name:'AGUNG WIGUNO', dist:'JAMBI', ao:945, val:3002973480},
+        {name:'BEL BELLA', dist:'MUARA BUNGO', ao:649, val:2085630951},
+        {name:'MURSYID ANWAR QOLBI', dist:'JAMBI', ao:423, val:2025148604},
+        {name:'ERMA YULIANTI', dist:'MUARA BUNGO', ao:334, val:1590785745},
+        {name:'DICKY ALFARISI', dist:'SAROLANGUN', ao:835, val:1430840102},
+        {name:'SYARIFUDIN E', dist:'MUARA BUNGO', ao:331, val:1353590571}
+      ],
+      topOutlets: [
+        {sales_id:'MT01', name:'PT. SUMBER ALFARIA TRIJAYA TBK', dist:'JAMBI', val:2910928987},
+        {sales_id:'MT01', name:'PT. INTI CAKRAWALA CITRA', dist:'JAMBI', val:2533390754},
+        {sales_id:'MT02', name:'PT. SINAR BERLIAN NUSANTARA', dist:'JAMBI', val:1870871406},
+        {sales_id:'SL01', name:'MODEL', dist:'JAMBI', val:1631376700},
+        {sales_id:'MT02', name:'PT. SUMBER ALISON MAKMUR', dist:'JAMBI', val:1322498413},
+        {sales_id:'SL02', name:'APOLLO', dist:'JAMBI', val:1056009242},
+        {sales_id:'MT01', name:'PT. REZEKI PANGAN SEJAHTERA', dist:'JAMBI', val:914749214},
+        {sales_id:'SL03', name:'PT. TEMAS ALVINDO', dist:'JAMBI', val:784924303},
+        {sales_id:'SL01', name:'CHUN HOCK', dist:'JAMBI', val:768403069},
+        {sales_id:'MT01', name:'PT. SUMBER ALFARIA TRIJAYA TBK (2)', dist:'JAMBI', val:760052573}
+      ]
+    };
+
+    let rawRecords = [];
+    let charts = {};
+    let currentMonths = [...BASE_SUMMARY.months];
+    let lastCatalogRows = [], lastEverBuyRows = [], lastInactiveRows = [], lastUdRows = [];
+
+    function fmtRp(n) {
+      if (Math.abs(n) >= 1e9) return 'Rp ' + (n/1e9).toFixed(2).replace('.',',') + ' M';
+      if (Math.abs(n) >= 1e6) return 'Rp ' + (n/1e6).toFixed(2).replace('.',',') + ' Jt';
+      return 'Rp ' + Math.round(n).toLocaleString('id-ID');
+    }
+
+    function fmtNum(n) {
+      return Math.round(n).toLocaleString('id-ID');
+    }
+
+    function updateClock() {
+      const now = new Date();
+      document.getElementById('liveTime').textContent = now.toLocaleTimeString('id-ID', {timeZone:'Asia/Jakarta', hour12:false}) + ' WIB';
+      document.getElementById('liveDate').textContent = now.toLocaleDateString('id-ID', {timeZone:'Asia/Jakarta', weekday:'long', day:'numeric', month:'long', year:'numeric'});
+    }
+    setInterval(updateClock, 1000);
+    updateClock();
+
+    function switchTab(tab) {
+      ['overview','catalog','avg36','everbuy','inactive','undistributed'].forEach(t => {
+        document.getElementById('view-' + t).classList.toggle('hidden', t !== tab);
+        document.getElementById('tab-' + t).classList.toggle('active', t === tab);
+      });
+    }
+
+    function fmtShortRp(v) {
+      if (v >= 1e9) return (v/1e9).toFixed(1).replace('.',',') + 'M';
+      if (v >= 1e6) return (v/1e6).toFixed(0) + 'Jt';
+      return Math.round(v/1e3) + 'K';
+    }
+
+    function initCharts(summary) {
+      if (typeof ChartDataLabels !== 'undefined' && !Chart.registry.plugins.get('datalabels')) {
+        Chart.register(ChartDataLabels);
+      }
+      Object.values(charts).forEach(c => c && c.destroy());
+      const totalAll = summary.totalNetto || 1;
+
+      charts.monthly = new Chart(document.getElementById('chartMonthly').getContext('2d'), {
+        type: 'line',
+        data: {
+          labels: summary.months,
+          datasets: [{
+            label: 'Value Netto',
+            data: summary.monthlyNetto,
+            borderColor: '#10b981',
+            backgroundColor: 'rgba(16,185,129,0.18)',
+            fill: true,
+            tension: 0.35,
+            pointRadius: 4,
+            pointBackgroundColor: '#f59e0b'
+          }]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            datalabels: {
+              align: 'top', anchor: 'end', color: '#fbbf24', font: { size: 9, weight: 'bold' },
+              formatter: v => `${fmtShortRp(v)}\n(${(v/totalAll*100).toFixed(1)}%)`
+            }
+          },
+          scales: {
+            x: { ticks: { color: '#9ca3af' }, grid: { color: 'rgba(255,255,255,0.05)' } },
+            y: { ticks: { color: '#9ca3af', callback: v => (v/1e9).toFixed(1) + 'M' }, grid: { color: 'rgba(255,255,255,0.05)' } }
+          }
+        }
+      });
+
+      const distVals = Object.values(summary.districts);
+      const distTotal = distVals.reduce((a,b)=>a+b,0) || 1;
+      charts.district = new Chart(document.getElementById('chartDistrict').getContext('2d'), {
+        type: 'doughnut',
+        data: {
+          labels: Object.keys(summary.districts),
+          datasets: [{
+            data: distVals,
+            backgroundColor: ['#10b981','#f59e0b','#34d399','#059669','#fbbf24']
+          }]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: {
+            legend: { position: 'bottom', labels: { color: '#d1d5db', font: { size: 10 } } },
+            datalabels: {
+              color: '#fff', font: { size: 9, weight: 'bold' },
+              formatter: v => `${fmtShortRp(v)}\n${(v/distTotal*100).toFixed(1)}%`
+            }
+          }
+        }
+      });
+
+      const brandEntries = Object.entries(summary.brands).sort((a,b)=>b[1]-a[1]).slice(0,10);
+      charts.brand = new Chart(document.getElementById('chartBrand').getContext('2d'), {
+        type: 'bar',
+        data: {
+          labels: brandEntries.map(e=>e[0]),
+          datasets: [{
+            label: 'Value Netto',
+            data: brandEntries.map(e=>e[1]),
+            backgroundColor: '#10b981',
+            borderRadius: 6
+          }]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            datalabels: {
+              anchor: 'end', align: 'top', color: '#34d399', font: { size: 8, weight: 'bold' },
+              formatter: v => `${fmtShortRp(v)}\n${(v/totalAll*100).toFixed(1)}%`
+            }
+          },
+          scales: {
+            x: { ticks: { color: '#9ca3af', font:{size:10} }, grid: { display: false } },
+            y: { ticks: { color: '#9ca3af', callback: v => (v/1e9).toFixed(1) + 'M' }, grid: { color: 'rgba(255,255,255,0.05)' } }
+          }
+        }
+      });
+
+      const chVals = Object.values(summary.channels);
+      const chTotal = chVals.reduce((a,b)=>a+b,0) || 1;
+      charts.channel = new Chart(document.getElementById('chartChannel').getContext('2d'), {
+        type: 'pie',
+        data: {
+          labels: Object.keys(summary.channels),
+          datasets: [{
+            data: chVals,
+            backgroundColor: ['#10b981','#f59e0b','#6ee7b7']
+          }]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: {
+            legend: { position: 'bottom', labels: { color: '#d1d5db', font: { size: 10 } } },
+            datalabels: {
+              color: '#050a08', font: { size: 9, weight: 'bold' },
+              formatter: v => `${fmtShortRp(v)}\n${(v/chTotal*100).toFixed(1)}%`
+            }
+          }
+        }
+      });
+
+      const subEntries = Object.entries(summary.subchannels || {}).sort((a,b)=>b[1]-a[1]).slice(0,8);
+      const subTotal = subEntries.reduce((s,e)=>s+e[1],0) || 1;
+      charts.subchannel = new Chart(document.getElementById('chartSubchannel').getContext('2d'), {
+        type: 'bar',
+        data: {
+          labels: subEntries.map(e=>e[0]),
+          datasets: [{
+            label: 'Value Netto',
+            data: subEntries.map(e=>e[1]),
+            backgroundColor: '#f59e0b',
+            borderRadius: 5
+          }]
+        },
+        options: {
+          indexAxis: 'y',
+          responsive: true, maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            datalabels: {
+              anchor: 'end', align: 'right', color: '#fde68a', font: { size: 9, weight: 'bold' },
+              formatter: v => `${fmtShortRp(v)} (${(v/subTotal*100).toFixed(1)}%)`
+            }
+          },
+          scales: {
+            x: { ticks: { color: '#9ca3af', callback: v => (v/1e9).toFixed(1) + 'M' }, grid: { color: 'rgba(255,255,255,0.05)' } },
+            y: { ticks: { color: '#d1d5db', font:{size:10} }, grid: { display: false } }
+          }
+        }
+      });
+    }
+
+    function renderOverview(summary) {
+      document.getElementById('kpi-netto').textContent = fmtRp(summary.totalNetto);
+      document.getElementById('kpi-bruto').textContent = fmtRp(summary.totalBruto);
+      document.getElementById('kpi-crt').textContent = fmtNum(summary.totalCrt) + ' Crt';
+      document.getElementById('kpi-ao').textContent = fmtNum(summary.totalAO);
+      document.getElementById('kpi-inv').textContent = fmtNum(summary.totalInv);
+      document.getElementById('kpi-salesman').textContent = fmtNum(summary.totalSalesman);
+      document.getElementById('kpi-rows').textContent = fmtNum(summary.totalRows);
+      const scBadge = document.getElementById('ovStoreCountBadge');
+      if (scBadge) scBadge.textContent = `Jumlah Toko: ${fmtNum(summary.totalAO)} Outlet`;
+
+      document.getElementById('tblTopSalesman').innerHTML = summary.topSalesmen.map((s,i)=>`
+        <tr>
+          <td class="py-2 pr-2 text-gray-500">${i+1}</td>
+          <td class="py-2 pr-2 font-semibold text-white">${s.name}</td>
+          <td class="py-2 pr-2 text-gray-400">${s.dist}</td>
+          <td class="py-2 text-right text-gray-300">${fmtNum(s.ao)}</td>
+          <td class="py-2 pl-2 text-right font-semibold text-emerald-400">${fmtRp(s.val)}</td>
+        </tr>`).join('');
+
+      document.getElementById('tblTopOutlet').innerHTML = summary.topOutlets.map((o,i)=>`
+        <tr>
+          <td class="py-2 pr-2 text-gray-500">${i+1}</td>
+          <td class="py-2 pr-2 font-semibold text-white">${o.name}</td>
+          <td class="py-2 pr-2 font-mono text-emerald-300">${o.sales_id || '-'}</td>
+          <td class="py-2 pr-2 text-gray-400">${o.dist}</td>
+          <td class="py-2 pl-2 text-right font-semibold text-amber-400">${fmtRp(o.val)}</td>
+        </tr>`).join('');
+
+      initCharts(summary);
+    }
+
+    function updateAreaFilters(prefix, onlyKel = false) {
+      if (!rawRecords.length) return;
+      const kabEl = document.getElementById(prefix + 'Kabupaten');
+      const kecEl = document.getElementById(prefix + 'Kecamatan');
+      const kelEl = document.getElementById(prefix + 'Kelurahan');
+      const kab = kabEl.value;
+      if (!onlyKel) {
+        const kecs = [...new Set(rawRecords.filter(r => kab === 'ALL' || r.kabupaten === kab).map(r => r.kecamatan))].sort();
+        kecEl.innerHTML = '<option value="ALL">Semua Kecamatan</option>' + kecs.map(k => `<option value="${k}">${k}</option>`).join('');
+      }
+      const kec = kecEl.value;
+      const kels = [...new Set(rawRecords.filter(r => (kab === 'ALL' || r.kabupaten === kab) && (kec === 'ALL' || r.kecamatan === kec)).map(r => r.kelurahan))].sort();
+      kelEl.innerHTML = '<option value="ALL">Semua Kelurahan</option>' + kels.map(k => `<option value="${k}">${k}</option>`).join('');
+    }
+
+    function applyOverviewFilter() {
+      const ch = document.getElementById('ovChannel').value;
+      const sub = document.getElementById('ovSubchannel').value;
+      const dist = document.getElementById('ovDistrict').value;
+      const kab = document.getElementById('ovKabupaten').value;
+      const kec = document.getElementById('ovKecamatan').value;
+      const kel = document.getElementById('ovKelurahan').value;
+      document.getElementById('ovFilterHint').textContent =
+        `Channel: ${ch === 'ALL' ? 'Semua' : ch} | SubChannel: ${sub === 'ALL' ? 'Semua' : sub} | Kab: ${kab === 'ALL' ? 'Semua' : kab} | Kec: ${kec === 'ALL' ? 'Semua' : kec} | Kel: ${kel === 'ALL' ? 'Semua' : kel}`;
+      if (!rawRecords.length) {
+        renderOverview(BASE_SUMMARY);
+        return;
+      }
+      const filtered = rawRecords.filter(r =>
+        (ch === 'ALL' || r.channel === ch) &&
+        (sub === 'ALL' || r.subchannel === sub) &&
+        (dist === 'ALL' || r.district === dist) &&
+        (kab === 'ALL' || r.kabupaten === kab) &&
+        (kec === 'ALL' || r.kecamatan === kec) &&
+        (kel === 'ALL' || r.kelurahan === kel)
+      );
+      renderOverview(computeSummary(filtered));
+    }
+
+    function computeSummary(records) {
+      const mMap = {}, dMap = {}, bMap = {}, cMap = {}, scMap = {}, sMap = {}, oMap = {};
+      const custSet = new Set(), invSet = new Set(), salSet = new Set();
+      let tBruto = 0, tNetto = 0, tCrt = 0;
+
+      for (const r of records) {
+        tBruto += r.bruto; tNetto += r.netto; tCrt += r.crt;
+        if (r.cust_id) custSet.add(r.cust_id);
+        if (r.inv) invSet.add(r.inv);
+        if (r.salesman) salSet.add(r.salesman);
+        mMap[r.ym] = (mMap[r.ym]||0) + r.netto;
+        dMap[r.district] = (dMap[r.district]||0) + r.netto;
+        bMap[r.brand] = (bMap[r.brand]||0) + r.netto;
+        cMap[r.channel] = (cMap[r.channel]||0) + r.netto;
+        scMap[r.subchannel] = (scMap[r.subchannel]||0) + r.netto;
+        if (!sMap[r.salesman]) sMap[r.salesman] = {name:r.salesman, dist:r.district, aoSet:new Set(), val:0};
+        sMap[r.salesman].val += r.netto;
+        if (r.cust_id) sMap[r.salesman].aoSet.add(r.cust_id);
+        if (!oMap[r.cust_id]) oMap[r.cust_id] = {sales_id:r.sales_id, name:r.cust_name, dist:r.district, val:0};
+        oMap[r.cust_id].val += r.netto;
+      }
+      const months = Object.keys(mMap).filter(k=>k!=='UNKNOWN').sort();
+      return {
+        totalRows: records.length,
+        totalBruto: tBruto, totalNetto: tNetto, totalCrt: tCrt,
+        totalAO: custSet.size, totalInv: invSet.size, totalSalesman: salSet.size,
+        months, monthlyNetto: months.map(m=>mMap[m]),
+        districts: dMap, brands: bMap, channels: cMap, subchannels: scMap,
+        topSalesmen: Object.values(sMap).map(x=>({name:x.name, dist:x.dist, ao:x.aoSet.size, val:x.val})).sort((a,b)=>b.val-a.val).slice(0,10),
+        topOutlets: Object.values(oMap).sort((a,b)=>b.val-a.val).slice(0,10)
+      };
+    }
+
+    function populateFilters() {
+      const dists = rawRecords.length
+        ? [...new Set(rawRecords.map(r=>r.district))].sort()
+        : Object.keys(BASE_SUMMARY.districts).sort();
+      const chans = rawRecords.length
+        ? [...new Set(rawRecords.map(r=>r.channel))].sort()
+        : Object.keys(BASE_SUMMARY.channels).sort();
+      const subchans = rawRecords.length
+        ? [...new Set(rawRecords.map(r=>r.subchannel))].sort()
+        : Object.keys(BASE_SUMMARY.subchannels).sort();
+      const brands = rawRecords.length
+        ? [...new Set(rawRecords.map(r=>r.brand))].sort()
+        : Object.keys(BASE_SUMMARY.brands).sort();
+      if (rawRecords.length) {
+        currentMonths = [...new Set(rawRecords.map(r=>r.ym))].filter(m=>m && m!=='UNKNOWN').sort();
+      }
+
+      ['ovChannel','catChannel','avgChannel','ebChannel','inaChannel','udChannel'].forEach(id => {
+        const el = document.getElementById(id);
+        el.innerHTML = '<option value="ALL">Semua Channel</option>' + chans.map(c=>`<option value="${c}">${c}</option>`).join('');
+      });
+      ['ovSubchannel','catSubchannel','avgSubchannel','ebSubchannel','inaSubchannel','udSubchannel'].forEach(id => {
+        const el = document.getElementById(id);
+        el.innerHTML = '<option value="ALL">Semua SubChannel</option>' + subchans.map(s=>`<option value="${s}">${s}</option>`).join('');
+      });
+      ['ovDistrict','catDistrict','avgDistrict','ebDistrict','inaDistrict','udDistrict'].forEach(id => {
+        const el = document.getElementById(id);
+        el.innerHTML = '<option value="ALL">Semua District</option>' + dists.map(d=>`<option value="${d}">${d}</option>`).join('');
+      });
+      ['catBrand','ebBrand','udBrand'].forEach(id => {
+        const el = document.getElementById(id);
+        el.innerHTML = '<option value="ALL">Semua Brand</option>' + brands.map(b=>`<option value="${b}">${b}</option>`).join('');
+      });
+      const kabs = rawRecords.length ? [...new Set(rawRecords.map(r=>r.kabupaten))].sort() : [];
+      const kecs = rawRecords.length ? [...new Set(rawRecords.map(r=>r.kecamatan))].sort() : [];
+      const kels = rawRecords.length ? [...new Set(rawRecords.map(r=>r.kelurahan))].sort() : [];
+      const ovKab = document.getElementById('ovKabupaten');
+      const ovKec = document.getElementById('ovKecamatan');
+      const ovKel = document.getElementById('ovKelurahan');
+      if (ovKab) ovKab.innerHTML = '<option value="ALL">Semua Kabupaten</option>' + kabs.map(k=>`<option value="${k}">${k}</option>`).join('');
+      if (ovKec) ovKec.innerHTML = '<option value="ALL">Semua Kecamatan</option>' + kecs.map(k=>`<option value="${k}">${k}</option>`).join('');
+      if (ovKel) ovKel.innerHTML = '<option value="ALL">Semua Kelurahan</option>' + kels.map(k=>`<option value="${k}">${k}</option>`).join('');
+      document.getElementById('avgMonth').innerHTML = currentMonths.slice().reverse().map(m=>`<option value="${m}">${m}</option>`).join('');
+      updateUdProductOptions();
+    }
+
+    function updateUdProductOptions() {
+      const mode = document.getElementById('udMode').value;
+      const brand = document.getElementById('udBrand').value;
+      const wrap = document.getElementById('udProductWrap');
+      const sel = document.getElementById('udProduct');
+      if (mode === 'product') {
+        wrap.classList.remove('hidden');
+        const prods = [...new Set(rawRecords.filter(r => brand === 'ALL' || r.brand === brand).map(r=>r.product))].sort();
+        sel.innerHTML = '<option value="ALL">Semua Produk</option>' + prods.map(p=>`<option value="${p}">${p}</option>`).join('');
+      } else {
+        wrap.classList.add('hidden');
+      }
+    }
+
+    function renderCatalog() {
+      const body = document.getElementById('tblCatalog');
+      if (!rawRecords.length) {
+        body.innerHTML = `<tr><td colspan="8" class="py-6 text-center text-gray-400">Silakan upload file <strong>Raw YTD 2026.xlsx</strong> di kanan atas untuk menelusuri seluruh kombinasi Brand, Nama Produk, dan Kode Customer.</td></tr>`;
+        document.getElementById('catCount').textContent = '0 baris';
+        return;
+      }
+      const ch = document.getElementById('catChannel').value;
+      const sub = document.getElementById('catSubchannel').value;
+      const d = document.getElementById('catDistrict').value;
+      const b = document.getElementById('catBrand').value;
+      const q = document.getElementById('catSearch').value.toLowerCase();
+
+      const agg = new Map();
+      for (const r of rawRecords) {
+        if (ch !== 'ALL' && r.channel !== ch) continue;
+        if (sub !== 'ALL' && r.subchannel !== sub) continue;
+        if (d !== 'ALL' && r.district !== d) continue;
+        if (b !== 'ALL' && r.brand !== b) continue;
+        if (q && !(r.cust_id.toLowerCase().includes(q) || r.sales_id.toLowerCase().includes(q) || r.cust_name.toLowerCase().includes(q) || r.product.toLowerCase().includes(q))) continue;
+        const key = `${r.cust_id}|${r.brand}|${r.product}`;
+        let item = agg.get(key);
+        if (!item) { item = {cust_id:r.cust_id, sales_id:r.sales_id, cust_name:r.cust_name, channel:r.channel, district:r.district, brand:r.brand, product:r.product, crt:0, netto:0}; agg.set(key, item); }
+        item.crt += r.crt;
+        item.netto += r.netto;
+      }
+      lastCatalogRows = Array.from(agg.values()).sort((a,b)=>b.netto - a.netto);
+      document.getElementById('catCount').textContent = fmtNum(lastCatalogRows.length) + ' baris';
+      body.innerHTML = lastCatalogRows.slice(0, 200).map(r=>`
+        <tr>
+          <td class="py-1.5 pr-2 font-mono text-amber-300">${r.cust_id}</td>
+          <td class="py-1.5 pr-2 text-white">${r.cust_name}</td>
+          <td class="py-1.5 pr-2 font-mono text-emerald-300">${r.sales_id || '-'}</td>
+          <td class="py-1.5 pr-2 text-gray-400">${r.channel}</td>
+          <td class="py-1.5 pr-2 text-gray-400">${r.district}</td>
+          <td class="py-1.5 pr-2 text-emerald-300 font-semibold">${r.brand}</td>
+          <td class="py-1.5 pr-2 text-gray-300">${r.product}</td>
+          <td class="py-1.5 text-right text-gray-300">${r.crt.toFixed(1)}</td>
+          <td class="py-1.5 pl-2 text-right font-semibold text-emerald-400">${fmtRp(r.netto)}</td>
+        </tr>`).join('');
+    }
+
+    function renderAvg36() {
+      const body = document.getElementById('tblAvg36');
+      if (!rawRecords.length) {
+        body.innerHTML = `<tr><td colspan="7" class="py-6 text-center text-gray-400">Upload file <strong>Raw YTD 2026.xlsx</strong> untuk menghitung Rata-Rata Omset 3 &amp; 6 Bulan per toko.</td></tr>`;
+        return;
+      }
+      const refM = document.getElementById('avgMonth').value;
+      const ch = document.getElementById('avgChannel').value;
+      const sub = document.getElementById('avgSubchannel').value;
+      const distF = document.getElementById('avgDistrict').value;
+      const q = document.getElementById('avgSearch').value.toLowerCase();
+      const idx = currentMonths.indexOf(refM);
+      const m3 = new Set(currentMonths.slice(Math.max(0, idx-2), idx+1));
+      const m6 = new Set(currentMonths.slice(Math.max(0, idx-5), idx+1));
+
+      const map = new Map();
+      const distAgg = {};
+      for (const r of rawRecords) {
+        if (ch !== 'ALL' && r.channel !== ch) continue;
+        if (sub !== 'ALL' && r.subchannel !== sub) continue;
+        if (distF !== 'ALL' && r.district !== distF) continue;
+        if (q && !(r.cust_id.toLowerCase().includes(q) || r.sales_id.toLowerCase().includes(q) || r.cust_name.toLowerCase().includes(q))) continue;
+        let item = map.get(r.cust_id);
+        if (!item) { item = {cust_id:r.cust_id, sales_id:r.sales_id, cust_name:r.cust_name, channel:r.channel, district:r.district, v3:0, v6:0}; map.set(r.cust_id, item); }
+        if (m3.has(r.ym)) item.v3 += r.netto;
+        if (m6.has(r.ym)) item.v6 += r.netto;
+        if (!distAgg[r.district]) distAgg[r.district] = {v3:0, v6:0};
+        if (m3.has(r.ym)) distAgg[r.district].v3 += r.netto;
+        if (m6.has(r.ym)) distAgg[r.district].v6 += r.netto;
+      }
+      const div3 = m3.size || 1;
+      const div6 = m6.size || 1;
+      let sum3 = 0, sum6 = 0;
+      const rows = Array.from(map.values()).map(i => {
+        const a3 = i.v3 / div3, a6 = i.v6 / div6;
+        sum3 += a3; sum6 += a6;
+        return {...i, a3, a6};
+      }).sort((a,b)=>b.a3 - a.a3);
+
+      document.getElementById('kpi-avg3').textContent = fmtRp(sum3);
+      document.getElementById('kpi-avg6').textContent = fmtRp(sum6);
+
+      body.innerHTML = rows.slice(0, 200).map(r => {
+        const diff = r.a6 > 0 ? ((r.a3 - r.a6)/r.a6)*100 : 0;
+        const badge = diff >= 0 ? `<span class="text-emerald-400">▲ ${diff.toFixed(1)}%</span>` : `<span class="text-rose-400">▼ ${diff.toFixed(1)}%</span>`;
+        return `<tr>
+          <td class="py-1.5 pr-2 font-mono text-amber-300">${r.cust_id}</td>
+          <td class="py-1.5 pr-2 text-white">${r.cust_name}</td>
+          <td class="py-1.5 pr-2 font-mono text-emerald-300">${r.sales_id || '-'}</td>
+          <td class="py-1.5 pr-2 text-gray-400">${r.channel}</td>
+          <td class="py-1.5 pr-2 text-gray-400">${r.district}</td>
+          <td class="py-1.5 text-right text-emerald-400 font-semibold">${fmtRp(r.a3)}</td>
+          <td class="py-1.5 text-right text-amber-400 font-semibold">${fmtRp(r.a6)}</td>
+          <td class="py-1.5 pl-2 text-right font-semibold">${badge}</td>
+        </tr>`;
+      }).join('');
+
+      if (charts.avg36) charts.avg36.destroy();
+      const labels = Object.keys(distAgg);
+      charts.avg36 = new Chart(document.getElementById('chartAvg36').getContext('2d'), {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [
+            { label: 'Avg 3 Bln', data: labels.map(k=>distAgg[k].v3/div3), backgroundColor: '#10b981', borderRadius: 4 },
+            { label: 'Avg 6 Bln', data: labels.map(k=>distAgg[k].v6/div6), backgroundColor: '#f59e0b', borderRadius: 4 }
+          ]
+        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { labels: { color: '#d1d5db' } } }, scales: { x: { ticks: { color: '#9ca3af' } }, y: { ticks: { color: '#9ca3af', callback: v=>(v/1e6).toFixed(0)+'Jt' } } } }
+      });
+    }
+
+    function getQuarter(ym) {
+      const m = parseInt((ym||'').split('-')[1] || '0', 10);
+      if (m >= 1 && m <= 3) return 'Q1';
+      if (m >= 4 && m <= 6) return 'Q2';
+      if (m >= 7 && m <= 9) return 'Q3';
+      return 'Q4';
+    }
+
+    function renderEverBuy() {
+      const body = document.getElementById('tblEverBuy');
+      if (!rawRecords.length) {
+        body.innerHTML = `<tr><td colspan="9" class="py-6 text-center text-gray-400">Upload file <strong>Raw YTD 2026.xlsx</strong> untuk melihat matriks Ever Buy per Kuartal (Q1–Q4).</td></tr>`;
+        return;
+      }
+      const ch = document.getElementById('ebChannel').value;
+      const sub = document.getElementById('ebSubchannel').value;
+      const d = document.getElementById('ebDistrict').value;
+      const b = document.getElementById('ebBrand').value;
+      const q = document.getElementById('ebSearch').value.toLowerCase();
+
+      const map = new Map();
+      for (const r of rawRecords) {
+        if (ch !== 'ALL' && r.channel !== ch) continue;
+        if (sub !== 'ALL' && r.subchannel !== sub) continue;
+        if (d !== 'ALL' && r.district !== d) continue;
+        if (b !== 'ALL' && r.brand !== b) continue;
+        if (q && !(r.cust_id.toLowerCase().includes(q) || r.sales_id.toLowerCase().includes(q) || r.cust_name.toLowerCase().includes(q))) continue;
+        let item = map.get(r.cust_id);
+        if (!item) { item = {cust_id:r.cust_id, sales_id:r.sales_id, cust_name:r.cust_name, channel:r.channel, district:r.district, Q1:false, Q2:false, Q3:false, Q4:false, total:0}; map.set(r.cust_id, item); }
+        item[getQuarter(r.ym)] = true;
+        item.total += r.netto;
+      }
+      lastEverBuyRows = Array.from(map.values()).sort((a,b)=>b.total - a.total);
+      document.getElementById('ebCount').textContent = fmtNum(lastEverBuyRows.length) + ' toko';
+      const tick = ok => ok ? '<span class="text-emerald-400 font-bold">✓</span>' : '<span class="text-gray-600">—</span>';
+      body.innerHTML = lastEverBuyRows.slice(0, 200).map(r=>`
+        <tr>
+          <td class="py-1.5 pr-2 font-mono text-amber-300">${r.cust_id}</td>
+          <td class="py-1.5 pr-2 text-white">${r.cust_name}</td>
+          <td class="py-1.5 pr-2 font-mono text-emerald-300">${r.sales_id || '-'}</td>
+          <td class="py-1.5 pr-2 text-gray-400">${r.channel}</td>
+          <td class="py-1.5 pr-2 text-gray-400">${r.district}</td>
+          <td class="py-1.5 text-center">${tick(r.Q1)}</td>
+          <td class="py-1.5 text-center">${tick(r.Q2)}</td>
+          <td class="py-1.5 text-center">${tick(r.Q3)}</td>
+          <td class="py-1.5 text-center">${tick(r.Q4)}</td>
+          <td class="py-1.5 pl-2 text-right font-semibold text-emerald-400">${fmtRp(r.total)}</td>
+        </tr>`).join('');
+    }
+
+    function renderInactive() {
+      const body = document.getElementById('tblInactive');
+      if (!rawRecords.length) {
+        body.innerHTML = `<tr><td colspan="7" class="py-6 text-center text-gray-400">Upload file <strong>Raw YTD 2026.xlsx</strong> untuk memfilter toko yang tidak bertransaksi selama 3 atau 6 bulan.</td></tr>`;
+        return;
+      }
+      const period = parseInt(document.getElementById('inaPeriod').value, 10);
+      const ch = document.getElementById('inaChannel').value;
+      const sub = document.getElementById('inaSubchannel').value;
+      const d = document.getElementById('inaDistrict').value;
+      const q = document.getElementById('inaSearch').value.toLowerCase();
+      const maxIdx = currentMonths.length - 1;
+
+      const map = new Map();
+      for (const r of rawRecords) {
+        if (ch !== 'ALL' && r.channel !== ch) continue;
+        if (sub !== 'ALL' && r.subchannel !== sub) continue;
+        if (d !== 'ALL' && r.district !== d) continue;
+        if (q && !(r.cust_id.toLowerCase().includes(q) || r.sales_id.toLowerCase().includes(q) || r.cust_name.toLowerCase().includes(q))) continue;
+        let item = map.get(r.cust_id);
+        if (!item) { item = {cust_id:r.cust_id, sales_id:r.sales_id, cust_name:r.cust_name, district:r.district, channel:r.channel, lastYm:'', lastIdx:-1, total:0}; map.set(r.cust_id, item); }
+        const idx = currentMonths.indexOf(r.ym);
+        if (idx > item.lastIdx) { item.lastIdx = idx; item.lastYm = r.ym; }
+        item.total += r.netto;
+      }
+      lastInactiveRows = Array.from(map.values())
+        .map(i => ({...i, gap: maxIdx - i.lastIdx}))
+        .filter(i => i.gap >= period)
+        .sort((a,b)=>b.total - a.total);
+
+      document.getElementById('kpi-ina-count').textContent = fmtNum(lastInactiveRows.length) + ' Toko';
+      document.getElementById('kpi-ina-val').textContent = fmtRp(lastInactiveRows.reduce((s,r)=>s+r.total, 0));
+
+      body.innerHTML = lastInactiveRows.slice(0, 200).map(r=>`
+        <tr>
+          <td class="py-1.5 pr-2 font-mono text-amber-300">${r.cust_id}</td>
+          <td class="py-1.5 pr-2 text-white">${r.cust_name}</td>
+          <td class="py-1.5 pr-2 font-mono text-emerald-300">${r.sales_id || '-'}</td>
+          <td class="py-1.5 pr-2 text-gray-400">${r.district}</td>
+          <td class="py-1.5 pr-2 text-gray-400">${r.channel}</td>
+          <td class="py-1.5 text-center text-gray-300">${r.lastYm}</td>
+          <td class="py-1.5 text-center text-rose-400 font-semibold">${r.gap} bln</td>
+          <td class="py-1.5 pl-2 text-right font-semibold text-amber-400">${fmtRp(r.total)}</td>
+        </tr>`).join('');
+    }
+
+    function renderUndistributed() {
+      const body = document.getElementById('tblUndistributed');
+      if (!rawRecords.length) {
+        body.innerHTML = `<tr><td colspan="7" class="py-6 text-center text-gray-400">Upload file <strong>Raw YTD 2026.xlsx</strong> untuk menganalisis Brand &amp; Produk yang belum terdistribusi di masing-masing outlet.</td></tr>`;
+        document.getElementById('kpi-ud-total').textContent = '0 Outlet';
+        document.getElementById('kpi-ud-gap').textContent = '0 Outlet';
+        document.getElementById('kpi-ud-items').textContent = '0 Item';
+        document.getElementById('udCount').textContent = '0 outlet';
+        return;
+      }
+      const ch = document.getElementById('udChannel').value;
+      const sub = document.getElementById('udSubchannel').value;
+      const d = document.getElementById('udDistrict').value;
+      const mode = document.getElementById('udMode').value;
+      const brandF = document.getElementById('udBrand').value;
+      const prodF = document.getElementById('udProduct').value;
+      const q = document.getElementById('udSearch').value.toLowerCase();
+
+      // Target universe (brands or products)
+      let targetUniverse = [];
+      if (mode === 'brand') {
+        const allBrands = [...new Set(rawRecords.map(r => r.brand))].sort();
+        targetUniverse = brandF === 'ALL' ? allBrands : [brandF];
+      } else {
+        const allProds = [...new Set(rawRecords.filter(r => brandF === 'ALL' || r.brand === brandF).map(r => r.product))].sort();
+        targetUniverse = prodF === 'ALL' ? allProds : [prodF];
+      }
+
+      // Build outlet map based on channel & district filter
+      const outletMap = new Map();
+      for (const r of rawRecords) {
+        if (ch !== 'ALL' && r.channel !== ch) continue;
+        if (sub !== 'ALL' && r.subchannel !== sub) continue;
+        if (d !== 'ALL' && r.district !== d) continue;
+        if (q && !(r.cust_id.toLowerCase().includes(q) || r.sales_id.toLowerCase().includes(q) || r.cust_name.toLowerCase().includes(q))) continue;
+        let o = outletMap.get(r.cust_id);
+        if (!o) {
+          o = { cust_id: r.cust_id, sales_id: r.sales_id, cust_name: r.cust_name, channel: r.channel, district: r.district, total: 0, bought: new Set() };
+          outletMap.set(r.cust_id, o);
+        }
+        o.total += r.netto;
+        if (mode === 'brand') o.bought.add(r.brand);
+        else o.bought.add(r.product);
+      }
+
+      const allOutlets = Array.from(outletMap.values());
+      let totalMissingItems = 0;
+      lastUdRows = allOutlets.map(o => {
+        const missing = targetUniverse.filter(x => !o.bought.has(x));
+        totalMissingItems += missing.length;
+        return { ...o, missing, missingCount: missing.length };
+      }).filter(o => o.missingCount > 0).sort((a,b) => b.total - a.total);
+
+      document.getElementById('kpi-ud-total').textContent = fmtNum(allOutlets.length) + ' Outlet';
+      document.getElementById('kpi-ud-gap').textContent = fmtNum(lastUdRows.length) + ' Outlet';
+      document.getElementById('kpi-ud-items').textContent = fmtNum(totalMissingItems) + ' Item';
+      document.getElementById('udCount').textContent = fmtNum(lastUdRows.length) + ' outlet';
+
+      body.innerHTML = lastUdRows.slice(0, 200).map(r => {
+        const preview = r.missing.slice(0, 6).join(', ') + (r.missing.length > 6 ? `, +${r.missing.length - 6} lainnya` : '');
+        return `
+        <tr>
+          <td class="py-1.5 pr-2 font-mono text-amber-300">${r.cust_id}</td>
+          <td class="py-1.5 pr-2 text-white">${r.cust_name}</td>
+          <td class="py-1.5 pr-2 font-mono text-emerald-300">${r.sales_id || '-'}</td>
+          <td class="py-1.5 pr-2 text-gray-400">${r.channel}</td>
+          <td class="py-1.5 pr-2 text-gray-400">${r.district}</td>
+          <td class="py-1.5 pr-2 text-center font-bold text-rose-400">${r.missingCount}</td>
+          <td class="py-1.5 pr-2 text-gray-300 text-[11px]">${preview}</td>
+          <td class="py-1.5 pl-2 text-right font-semibold text-emerald-400">${fmtRp(r.total)}</td>
+        </tr>`;
+      }).join('');
+    }
+
+    function downloadXLSX(filename, sheetName, headers, rows) {
+      const ws = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, sheetName);
+      XLSX.writeFile(wb, filename);
+    }
+    function exportCatalogXLSX() {
+      if (!lastCatalogRows.length) return alert('Upload data Excel terlebih dahulu.');
+      downloadXLSX('catalog_brand_produk_customer.xlsx', 'Catalog', ['Kode Cust','Nama Customer','Sales ID','Channel','District','Brand','Nama Produk','Qty Crt','Value Netto'],
+        lastCatalogRows.map(r=>[r.cust_id, r.cust_name, r.sales_id, r.channel, r.district, r.brand, r.product, Number(r.crt.toFixed(2)), Math.round(r.netto)]));
+    }
+    function exportEverBuyXLSX() {
+      if (!lastEverBuyRows.length) return alert('Upload data Excel terlebih dahulu.');
+      downloadXLSX('everbuy_kuartal_2026.xlsx', 'EverBuy', ['Kode Cust','Nama Toko','Sales ID','Channel','District','Q1','Q2','Q3','Q4','Total YTD'],
+        lastEverBuyRows.map(r=>[r.cust_id, r.cust_name, r.sales_id, r.channel, r.district, r.Q1?'YA':'TIDAK', r.Q2?'YA':'TIDAK', r.Q3?'YA':'TIDAK', r.Q4?'YA':'TIDAK', Math.round(r.total)]));
+    }
+    function exportInactiveXLSX() {
+      if (!lastInactiveRows.length) return alert('Upload data Excel terlebih dahulu.');
+      downloadXLSX('toko_tidak_aktif_2026.xlsx', 'Inactive', ['Kode Cust','Nama Toko','Sales ID','District','Channel','Transaksi Terakhir','Lama Dorman (Bln)','Omset Terakhir YTD'],
+        lastInactiveRows.map(r=>[r.cust_id, r.cust_name, r.sales_id, r.district, r.channel, r.lastYm, r.gap, Math.round(r.total)]));
+    }
+    function exportUndistributedXLSX() {
+      if (!lastUdRows.length) return alert('Upload data Excel terlebih dahulu.');
+      downloadXLSX('belum_terdistribusi_outlet_2026.xlsx', 'GapDistribusi', ['Kode Cust','Nama Outlet','Sales ID','Channel','District','Jumlah Belum Masuk','Daftar Belum Terdistribusi','Omset YTD Outlet'],
+        lastUdRows.map(r=>[r.cust_id, r.cust_name, r.sales_id, r.channel, r.district, r.missingCount, r.missing.join('; '), Math.round(r.total)]));
+    }
+
+    // Excel Upload Handler
+    document.getElementById('excelUpload').addEventListener('change', function(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      document.getElementById('loadingBar').classList.remove('hidden');
+      document.getElementById('loadingText').textContent = `Membaca ${file.name}...`;
+
+      const reader = new FileReader();
+      reader.onload = function(evt) {
+        try {
+          const data = new Uint8Array(evt.target.result);
+          const wb = XLSX.read(data, {type:'array'});
+          const ws = wb.Sheets[wb.SheetNames[0]];
+          const json = XLSX.utils.sheet_to_json(ws, {defval:''});
+
+          rawRecords = json.map(r => {
+            let ym = 'UNKNOWN';
+            const dt = r.date_invoice;
+            if (typeof dt === 'number') {
+              const d = XLSX.SSF.parse_date_code(dt);
+              if (d) ym = `${d.y}-${String(d.m).padStart(2,'0')}`;
+            } else if (dt) {
+              ym = String(dt).slice(0,7);
+            }
+            return {
+              district: String(r.district || 'UNKNOWN').trim().toUpperCase(),
+              kabupaten: String(r.kabupaten || r.city || r.kabupaten_kota || 'UNKNOWN').trim().toUpperCase(),
+              kecamatan: String(r.kecamatan || 'UNKNOWN').trim().toUpperCase(),
+              kelurahan: String(r.kelurahan || r.desa || 'UNKNOWN').trim().toUpperCase(),
+              channel: String(r.channel_desc || 'UNKNOWN').trim(),
+              subchannel: String(r.subchannel_name || r.channel_outlet || 'UNKNOWN').trim().toUpperCase(),
+              cust_id: String(r.cust_id || '').trim(),
+              cust_name: String(r.cust_name || '').trim(),
+              sales_id: String(r.salesman_id || '').trim(),
+              salesman: String(r.salesman_name || 'UNKNOWN').trim(),
+              inv: String(r.invoice_number || '').trim(),
+              ym,
+              product: String(r.product_desc || 'UNKNOWN').trim(),
+              brand: String(r.brand4 || 'UNKNOWN').trim().toUpperCase(),
+              crt: Number(r.qty_crt || 0),
+              bruto: Number(r.value_bruto || 0),
+              netto: Number(r.value_netto || 0)
+            };
+          });
+
+          populateFilters();
+          renderOverview(computeSummary(rawRecords));
+          renderCatalog();
+          renderAvg36();
+          renderEverBuy();
+          renderInactive();
+          renderUndistributed();
+          document.getElementById('dataSourceStatus').innerHTML = `File aktif: <strong class="text-emerald-300">${file.name}</strong> (${fmtNum(rawRecords.length)} baris terproses).`;
+        } catch (err) {
+          alert('Gagal membaca file Excel: ' + err.message);
+        } finally {
+          document.getElementById('loadingBar').classList.add('hidden');
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    });
+
+    // Init
+    populateFilters();
+    renderOverview(BASE_SUMMARY);
+    renderCatalog();
+    renderAvg36();
+    renderEverBuy();
+    renderInactive();
+    renderUndistributed();
+  </script>
+</body>
+</html>
